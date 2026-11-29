@@ -130,6 +130,9 @@ svg.board { display: block; width: 100%; min-width: 760px; height: auto; -webkit
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.chordinfo { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.chordinfo b { font: 700 1.35rem var(--f-display); }
+.chordinfo span { font: 500 .88rem var(--f-mono); color: var(--muted); }
 .tip { margin: 0; font-size: .88rem; color: var(--muted); max-width: 72ch; }
 .tip b { color: var(--ink); }
 
@@ -244,6 +247,15 @@ details.guide ol { margin: 10px 0 4px; padding-left: 1.3em; display: grid; gap: 
     <div class="controls">
       <label class="field">ルート<select id="b-root"></select></label>
       <label class="field">スケール / アルペジオ<select id="b-shape"></select></label>
+      <div class="field" id="b-extfield">コードの音
+        <div class="seg">
+          <input type="radio" name="b-ext" id="b-ext-3" value="3"><label for="b-ext-3">3和音</label>
+          <input type="radio" name="b-ext" id="b-ext-7" value="7" checked><label for="b-ext-7">7th</label>
+          <input type="radio" name="b-ext" id="b-ext-9" value="9"><label for="b-ext-9">9th</label>
+          <input type="radio" name="b-ext" id="b-ext-b9" value="b9" class="b-domext"><label for="b-ext-b9" class="b-domext">♭9</label>
+          <input type="radio" name="b-ext" id="b-ext-s9" value="s9" class="b-domext"><label for="b-ext-s9" class="b-domext">♯9</label>
+        </div>
+      </div>
       <label class="field">ポジション<select id="b-win"></select></label>
       <div class="field">表示
         <div class="seg">
@@ -256,6 +268,7 @@ details.guide ol { margin: 10px 0 4px; padding-left: 1.3em; display: grid; gap: 
       <label class="chk"><input type="checkbox" id="b-guide">3度・7度を強調</label>
       <button class="btn primary" id="b-play" type="button">▶ ポジション内を上行</button>
     </div>
+    <p class="chordinfo" id="b-info"></p>
     <div class="boardwrap"><svg class="board" id="b-svg" role="img" aria-label="ギター指板"></svg></div>
     <div class="legend" aria-hidden="true">
       <span><i style="background:var(--c-root)"></i>ルート</span>
@@ -265,7 +278,7 @@ details.guide ol { margin: 10px 0 4px; padding-left: 1.3em; display: grid; gap: 
       <span><i style="background:var(--c-tension)"></i>テンション・その他</span>
       <span class="numnote" id="b-numnote" hidden>数字は「1 =」で選んだ音が基準、色はルートから見た役割</span>
     </div>
-    <p class="tip">まずは <b>5フレット幅の1ポジション</b> に絞り、ルート・3度・5度・7度の場所を度数で言えるようにします。次に「音名」に切り替え、同じ形を別のキーへ動かすと、形と音名が結びつきます。押さえた場所をタップすると音が鳴ります。</p>
+    <p class="tip">まずは <b>5フレット幅の1ポジション</b> に絞り、ルート・3度・5度・7度の場所を度数で言えるようにします。次に「音名」に切り替え、同じ形を別のキーへ動かすと、形と音名が結びつきます。アルペジオは「コードの音」で 3和音 → 7th → 9th と1音ずつ増やすと、テンションの位置が形の中で覚えられます。押さえた場所をタップすると音が鳴ります。</p>
   </section>
 
   <!-- ============ CAGED ============ -->
@@ -518,8 +531,28 @@ const ARPS = {
   "7#5": mk("7♯5", "1 3 #5 b7", { suffix: "7♯5", rn: "7♯5", minor: false }),
 };
 
+// アルペジオの系統名と、3和音 / 7th / 9th(ドミナントは ♭9 / ♯9 も)のコード名
+const ARP_FAMILY = {
+  maj7: "メジャー (maj7)", "7": "ドミナント (7)", m7: "マイナー (m7)", m7b5: "ハーフ・ディミニッシュ (m7♭5)",
+  dim7: "ディミニッシュ (dim7)", mMaj7: "マイナー・メジャー (m(maj7))", "6": "シックス (6)", m6: "マイナー・シックス (m6)",
+  "7#5": "オーギュメント・ドミナント (7♯5)",
+};
+const EXT_SYM = {
+  maj7: { 3: "", 7: "maj7", 9: "maj9" },
+  "7": { 3: "", 7: "7", 9: "9", b9: "7(♭9)", s9: "7(♯9)" },
+  m7: { 3: "m", 7: "m7", 9: "m9" },
+  m7b5: { 3: "dim", 7: "m7♭5", 9: "m9♭5" },
+  dim7: { 3: "dim", 7: "dim7", 9: "dim7(9)" },
+  mMaj7: { 3: "m", 7: "m(maj7)", 9: "m(maj9)" },
+  "6": { 3: "", 7: "6", 9: "6/9" },
+  m6: { 3: "m", 7: "m6", 9: "m6/9" },
+  "7#5": { 3: "aug", 7: "7♯5", 9: "9♯5", b9: "7♯5(♭9)", s9: "7♯5(♯9)" },
+};
+const EXT_ADD = { 9: "9", b9: "b9", s9: "#9" };
+// "6" "7" のような数字キーはオブジェクトの先頭に来てしまうので、並び順を明示
+const ARP_ORDER = ["maj7", "7", "m7", "m7b5", "dim7", "mMaj7", "6", "m6", "7#5"];
 const GROUPS = [
-  { label: "アルペジオ", items: Object.keys(ARPS).map((k) => Object.assign({}, ARPS[k], { name: ARPS[k].name + " アルペジオ" })) },
+  { label: "アルペジオ (3和音 / 7th / 9th は下で選択)", items: ARP_ORDER.map((k) => Object.assign({}, ARPS[k], { name: ARP_FAMILY[k], arpKey: k })) },
   { label: "メジャー・スケールのモード", items: [
     mk("メジャー (アイオニアン)", "1 2 3 4 5 6 7"),
     mk("ドリアン", "1 2 b3 4 5 6 b7"),
@@ -583,7 +616,7 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { saved = {}; }
 function persist() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ focus: FOCUS.on, k: saved.k, b: { root: B.root, shape: B.shape, win: B.win, label: B.label, guide: B.guide, key: B.key }, q: { mode: Q.mode, strings: Q.strings, max: Q.max, stats: Q.stats, answer: Q.answer, ref: Q.ref },
+    localStorage.setItem(STORE_KEY, JSON.stringify({ focus: FOCUS.on, k: saved.k, b: { root: B.root, shape: B.shape, win: B.win, label: B.label, guide: B.guide, key: B.key, ext: B.ext }, q: { mode: Q.mode, strings: Q.strings, max: Q.max, stats: Q.stats, answer: Q.answer, ref: Q.ref },
       c: { prog: C.prog, key: C.key, bpm: C.bpm, win: C.win, label: C.label, show: C.show, line: C.line, next: C.next, metro: C.metro, sound: C.sound,
         mode: C.mode, targets: C.targets, tstats: C.tstats } }));
   } catch (e) { /* storage unavailable */ }
@@ -764,7 +797,7 @@ document.querySelectorAll(".focus-chk").forEach((el) => {
 });
 
 /* ================= 指板ビューア ================= */
-const B = Object.assign({ root: 0, shape: 0, win: "7", label: "deg", guide: false, key: -1 }, saved.b || {});
+const B = Object.assign({ root: 0, shape: 0, win: "7", label: "deg", guide: false, key: -1, ext: "7" }, saved.b || {});
 B.active = null;
 if (B.shape >= ITEMS.length) B.shape = 0;
 const bSvg = $("#b-svg");
@@ -773,12 +806,33 @@ $("#b-shape").innerHTML = GROUPS.map((g) => `<optgroup label="${g.label}">` +
   g.items.map((it) => `<option value="${ITEMS.indexOf(it)}">${it.name}</option>`).join("") + `</optgroup>`).join("");
 winOptions($("#b-win"));
 $("#b-root").value = B.root; $("#b-shape").value = B.shape; $("#b-win").value = B.win;
-setRadio("b-label", B.label); $("#b-guide").checked = B.guide;
+setRadio("b-label", B.label); $("#b-guide").checked = B.guide; setRadio("b-ext", B.ext);
 $("#b-key").innerHTML = `<option value="-1">ルートと同じ</option>` + ROOT_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join("");
 $("#b-key").value = B.key; $("#b-keyfield").hidden = $("#b-numnote").hidden = B.label !== "num";
 
+const isDomFamily = (k) => k === "7" || k === "7#5";
+// 選択中のスケール、またはアルペジオ(3和音 / 7th / 9th を反映)
+function viewItem() {
+  const it = ITEMS[B.shape];
+  if (!it.arpKey) return it;
+  const ext = (B.ext === "b9" || B.ext === "s9") && !isDomFamily(it.arpKey) ? "9" : B.ext;
+  const degs = ext === "3" ? it.degs.slice(0, 3) : it.degs.concat(EXT_ADD[ext] ? [EXT_ADD[ext]] : []);
+  return { name: it.name, degs, semis: degs.map((d) => DEG_SEMI[d]), sym: EXT_SYM[it.arpKey][ext] };
+}
+function syncExt() {
+  const it = ITEMS[B.shape], dom = !!it.arpKey && isDomFamily(it.arpKey);
+  $("#b-extfield").hidden = !it.arpKey;
+  document.querySelectorAll(".b-domext").forEach((el) => (el.hidden = !dom));
+  if (!dom && (B.ext === "b9" || B.ext === "s9")) { B.ext = "9"; setRadio("b-ext", "9"); }
+}
+function renderInfo() {
+  const rootName = ROOT_NAMES[B.root], v = viewItem();
+  const notes = v.degs.map((d, i) => spell(rootName, v.semis[i], d)).join(" ");
+  const head = v.sym !== undefined ? rootName + v.sym : `${rootName} ${v.name}`;
+  $("#b-info").innerHTML = `<b>${head}</b><span>${v.degs.map(prettyDeg).join(" ")}</span><span>${notes}</span>`;
+}
 function boardMarkers() {
-  const rootName = ROOT_NAMES[B.root], it = ITEMS[B.shape], win = winRange(B.win), rpc = namePc(rootName);
+  const rootName = ROOT_NAMES[B.root], it = viewItem(), win = winRange(B.win), rpc = namePc(rootName);
   const ms = [];
   for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++) {
     const i = it.semis.indexOf((pcAt(s, f) - rpc + 12) % 12);
@@ -794,16 +848,18 @@ function boardMarkers() {
 }
 function renderBoard() {
   bSvg.innerHTML = boardSVG({ markers: boardMarkers(), win: winRange(B.win) });
+  renderInfo();
 }
 setupBoard(bSvg, (s, f) => { pluck(midiAt(s, f)); B.active = key(s, f); renderBoard(); setTimeout(() => { if (B.active === key(s, f)) { B.active = null; renderBoard(); } }, 450); });
 const bChange = () => {
   B.root = +$("#b-root").value; B.shape = +$("#b-shape").value; B.win = $("#b-win").value;
-  B.label = radioVal("b-label"); B.guide = $("#b-guide").checked; B.key = +$("#b-key").value;
+  B.label = radioVal("b-label"); B.guide = $("#b-guide").checked; B.key = +$("#b-key").value; B.ext = radioVal("b-ext"); syncExt();
   $("#b-keyfield").hidden = $("#b-numnote").hidden = B.label !== "num"; renderBoard(); persist();
   const w = winRange(B.win); if (w) scrollToFrets(bSvg, w[0], w[1]);
 };
 ["#b-root", "#b-shape", "#b-win", "#b-guide", "#b-key"].forEach((s) => $(s).addEventListener("change", bChange));
-document.querySelectorAll('input[name="b-label"]').forEach((el) => el.addEventListener("change", bChange));
+document.querySelectorAll('input[name="b-label"], input[name="b-ext"]').forEach((el) => el.addEventListener("change", bChange));
+syncExt();
 
 let bPlayTimers = [];
 $("#b-play").addEventListener("click", () => {
